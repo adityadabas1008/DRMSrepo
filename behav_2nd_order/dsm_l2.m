@@ -20,6 +20,9 @@ Nwarm = 4096;              % Zwei Perioden als Einschwingphase
 nlev = 2;                  % 1-Bit-Quantisierer: -1 und +1
 SNR_target = 100;          % Projektziel [dB]
 
+mdl = ['dsm_l2_sim'];
+open_system(mdl);
+
 % 'professor': NTF mit H_inf = 1.5; 'baseline': NTF (1-z^-1)^2
 mode = 'professor';
 Hinf = 1.5;                % Nur im Modus 'professor' verwendet

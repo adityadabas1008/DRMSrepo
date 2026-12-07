@@ -1,0 +1,49 @@
+** sch_path: /foss/designs/test_xschem/LP2nd.sch
+**.subckt LP2nd
+S1 net1 vin phi1 0 SW1
+C1 net3 y1 1p
+VCLK1 phi1 0 PULSE(0 1.8 10n 1n 1n 480n 1u)
+x1 0 y1 net3 comp_ngspice OFFSET=0 AMPLITUDE=5 GAIN=100000 ROUT=10 COUT=1p
+S2 0 net1 phi2 0 SW1
+S3 0 net2 phi1 0 SW1
+S4 net3 net2 phi2 0 SW1
+C2 net1 net2 1p
+VCLK2 phi2 0 PULSE(0 1.8 510n 1n 1n 480n 1u)
+S5 net4 y1 phi1 0 SW1
+C3 net6 y2 1p
+x2 0 y2 net6 comp_ngspice OFFSET=0 AMPLITUDE=5 GAIN=100000 ROUT=10 COUT=1p
+S6 0 net4 phi2 0 SW1
+S7 0 net5 phi1 0 SW1
+S8 net6 net5 phi2 0 SW1
+C4 net4 net5 1p
+VIN vin 0 0.01
+**** begin user architecture code
+
+
+.tran 10n 20u 0 1n
+.save all
+
+
+**** end user architecture code
+**.ends
+
+* expanding   symbol:  comp_ngspice.sym # of pins=3
+** sym_path: /foss/designs/ngspice/comp_ngspice.sym
+** sch_path: /foss/designs/ngspice/comp_ngspice.sch
+.subckt comp_ngspice PLUS OUT MINUS  OFFSET=0 AMPLITUDE=5 GAIN=100 ROUT=1000 COUT=1p
+*.ipin PLUS
+*.ipin MINUS
+*.opin OUT
+B1 IOUT 0 V = {OFFSET + AMPLITUDE/2*(tanh(V(IPLUS,IMINUS)*GAIN*2/AMPLITUDE))}
+R1 OUT IOUT {ROUT}
+C3 OUT 0 {COUT}
+V1 IPLUS PLUS 0
+V2 IMINUS MINUS 0
+.ends
+
+**** begin user architecture code
+.MODEL SW1 SW
++ VT=0.9 VH=0.01
++ RON=0.01 ROFF=10G
+**** end user architecture code
+.end
