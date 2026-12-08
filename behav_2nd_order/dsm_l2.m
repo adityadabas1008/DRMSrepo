@@ -16,7 +16,7 @@ N = 2^16;                  % FFT-Laenge; df = 15.26 Hz
 cycles = 32;               % Ganzzahlige Perioden im FFT-Record
 fx = cycles*fs/N;          % Kohaerenter Testton: 488.28125 Hz
 A = 0.5;                   % Normierte Eingangs-Spitzenamplitude
-Nwarm = 4096;              % Zwei Perioden als Einschwingphase
+Nwarm = 0;                 % Zwei Perioden als Einschwingphase
 nlev = 2;                  % 1-Bit-Quantisierer: -1 und +1
 SNR_target = 100;          % Projektziel [dB]
 
@@ -290,3 +290,97 @@ function showResult(name,R,target)
         fprintf('Konservatives %.0f-dB-Ziel nicht erreicht.\n',target);
     end
 end
+
+%% Automatischer Export der Koeffizienten fuer Ngspice
+
+% Projektordner (in Docker unter /foss/designs eingebunden)
+exportPath = '\\wsl.localhost\ubuntu\home\julia\Master\1.Semester\DRMSrepo';
+
+% Dateipfad erstellen
+filename = fullfile(exportPath, 'DSM_coefficients.inc');
+
+% Datei zum Schreiben oeffnen
+fid = fopen(filename, 'w');
+assert(fid ~= -1, 'Datei konnte nicht erstellt werden.');
+
+% Koeffizienten im Ngspice-Format speichern
+fprintf(fid, '.param a1=%.16g\n', a1_val);
+fprintf(fid, '.param a2=%.16g\n', a2_val);
+fprintf(fid, '.param b1=%.16g\n', b1_val);
+fprintf(fid, '.param c1=%.16g\n', c1_val);
+fprintf(fid, '.param c2=%.16g\n', c2_val);
+
+% Datei schliessen
+fclose(fid);
+
+fprintf('\nNgspice-Koeffizienten erfolgreich exportiert.\n');
+
+%% 11. Vergleich zwischen Simulink und Ngspice
+
+% Ngspice-Daten aus dem gemeinsamen Docker-Projektordner
+filename = fullfile(exportPath, 'DSM_ngspice.txt');
+
+data = readmatrix(filename, ...
+    'FileType','text','NumHeaderLines',1);
+
+%% Ngspice-Signale extrahieren
+t_spice  = data(:,1);
+u_spice  = data(:,2);
+y1_spice = data(:,3);
+y2_spice = data(:,4);
+v_spice  = data(:,5);
+
+%% Gemeinsames Zeitraster erstellen
+% Abtastung gegen Ende von phi1 (480 ns nach Taktbeginn)
+t_offset = 480e-9;
+
+% Nur den gemeinsam simulierten Zeitbereich verwenden
+idx_cmp = (t + t_offset <= t_spice(end));
+
+t_cmp    = t(idx_cmp);
+t_sample = t_cmp + t_offset;
+
+% Adaptive Ngspice-Zeitschritte auf MATLAB-Zeitraster bringen
+y1_cmp = interp1(t_spice,y1_spice,t_sample);
+y2_cmp = interp1(t_spice,y2_spice,t_sample);
+v_cmp  = interp1(t_spice,v_spice,t_sample);
+
+%% Gemeinsame Darstellung
+figure('Name','Simulink vs Ngspice');
+
+subplot(3,1,1);
+stairs(t_cmp*1e6,y1sim(idx_cmp),'b'); hold on;
+stairs(t_cmp*1e6,y1_cmp,'r--');
+ylabel('y1 [V]');
+title('Integrator 1');
+legend('Simulink','Ngspice');
+grid on;
+xlim([400 500]);
+
+subplot(3,1,2);
+stairs(t_cmp*1e6,y2sim(idx_cmp),'b'); hold on;
+stairs(t_cmp*1e6,y2_cmp,'r--');
+ylabel('y2 [V]');
+title('Integrator 2');
+legend('Simulink','Ngspice');
+grid on;
+xlim([400 500]);
+
+subplot(3,1,3);
+stairs(t_cmp*1e6,vsim(idx_cmp),'b'); hold on;
+stairs(t_cmp*1e6,v_cmp,'r--');
+ylabel('Bitstream [V]');
+xlabel('Time [us]');
+title('Comparator Output');
+legend('Simulink','Ngspice');
+ylim([-1.2 1.2]);
+grid on;
+xlim([400 500]);
+
+%% Maximale Integrator-Aussteuerungen vergleichen
+fprintf('\n=== Simulink vs Ngspice ===\n');
+fprintf('                 Simulink     Ngspice\n');
+fprintf('Max |y1| [V]:    %.4f       %.4f\n', ...
+    max(abs(y1sim(idx_cmp))),max(abs(y1_cmp)));
+fprintf('Max |y2| [V]:    %.4f       %.4f\n', ...
+    max(abs(y2sim(idx_cmp))),max(abs(y2_cmp)));

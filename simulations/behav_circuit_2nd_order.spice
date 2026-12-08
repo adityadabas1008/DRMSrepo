@@ -1,0 +1,100 @@
+** sch_path: /foss/designs/xschem/behav_circuit/behav_circuit_2nd_order.sch
+**.subckt behav_circuit_2nd_order
+S1 net1 net9 phi1 0 SW1
+C1 net3 y1 1p
+VCLK1 phi1 0 PULSE(0 1.8 10n 1n 1n 480n 1u)
+x1 0 y1 net3 comp_ngspice OFFSET=0 AMPLITUDE=5 GAIN=100000 ROUT=10 COUT=1p
+S2 a1 net1 phi2 0 SW1
+S3 0 net2 phi1 0 SW1
+S4 net3 net2 phi2 0 SW1
+C2 net1 net2 1p
+VCLK2 phi2 0 PULSE(0 1.8 510n 1n 1n 480n 1u)
+S5 net4 net10 phi1 0 SW1
+C3 net6 y2 1p
+x2 0 y2 net6 comp_ngspice OFFSET=0 AMPLITUDE=5 GAIN=100000 ROUT=10 COUT=1p
+S6 a2 net4 phi2 0 SW1
+S7 0 net5 phi1 0 SW1
+S8 net6 net5 phi2 0 SW1
+C4 net4 net5 1p
+VIN vin 0 SIN(0 0.5 488.28125)
+x3 net11 net7 0 comp_ngspice OFFSET=0 AMPLITUDE=2 GAIN=100000 ROUT=10 COUT=1p
+S9 net8 net7 phi1 0 SW1
+E1 v 0 net8 0 1
+C5 net8 0 1p
+Eb1 net9 0 vin 0 {b1}
+Ec1 net10 0 y1 0 {c1}
+Ec2 net11 0 y2 0 {c2}
+Ea1 a1 0 v 0 {a1}
+Ea2 a2 0 v 0 {a2}
+**** begin user architecture code
+
+
+.include /foss/designs/DSM_coefficients.inc
+
+.tran 10n 4100u 0 2n
+.save all
+
+.control
+run
+
+*Clock-Signale
+plot v(phi1) v(phi2) xlimit 0 3u
+
+*Gesamter Signalverlauf
+plot v(vin) v(y1) v(y2)
+
+*Integrator Ausgaenge im Detail
+plot v(vin) v(y1) v(y2) xlimit 400u 500u
+
+*Bitstream
+plot v(v) xlimit 400u 500u
+
+*Gewichtete Rueckkopplung
+plot v(a1) v(a2) xlimit 400u 500u
+
+*Maximale Integrator-Aussteuerungen
+meas tran y1_max MAX v(y1)
+meas tran y1_min MIN v(y1)
+meas tran y2_max MAX v(y2)
+meas tran y2_min MIN v(y2)
+
+*Abtastung fuer Matlab mit 1 MHz
+let lin-tstart = 480n
+let lin-tstop = 4100u
+let lin-tstep = 1u
+
+linearize v(vin) v(y1) v(y2) v(v)
+
+*Daten exportieren
+set wr_singlescale
+set wr_vecnames
+set numdgt=16
+
+wrdata /foss/designs/DSM_ngspice.txt v(vin) v(y1) v(y2) v(v)
+
+.endc
+
+
+**** end user architecture code
+**.ends
+
+* expanding   symbol:  comp_ngspice.sym # of pins=3
+** sym_path: /foss/designs/ngspice/comp_ngspice.sym
+** sch_path: /foss/designs/ngspice/comp_ngspice.sch
+.subckt comp_ngspice PLUS OUT MINUS  OFFSET=0 AMPLITUDE=5 GAIN=100 ROUT=1000 COUT=1p
+*.ipin PLUS
+*.ipin MINUS
+*.opin OUT
+B1 IOUT 0 V = {OFFSET + AMPLITUDE/2*(tanh(V(IPLUS,IMINUS)*GAIN*2/AMPLITUDE))}
+R1 OUT IOUT {ROUT}
+C3 OUT 0 {COUT}
+V1 IPLUS PLUS 0
+V2 IMINUS MINUS 0
+.ends
+
+**** begin user architecture code
+.MODEL SW1 SW
++ VT=0.9 VH=0.01
++ RON=0.01 ROFF=10G
+**** end user architecture code
+.end
