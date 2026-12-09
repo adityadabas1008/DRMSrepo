@@ -1,0 +1,30 @@
+v {xschem version=3.4.5 file_version=1.2}
+G {}
+K {type=primitive
+format="@name @pinlist UniversalOpAmp2 Avol=@Avol GBW=@GBW Slew=@Slew Vos=@Vos Rout=@Rout ilimit=@ilimit"
+template="name=X1 Avol=10000 GBW=10Meg Slew=10Meg Vos=0 Rout=10 ilimit=1m"
+}
+V {}
+S {}
+E {}
+L 4 -40 -40 -40 40 {}
+L 4 -40 -40 40 0 {}
+L 4 -40 40 40 0 {}
+L 4 -60 -20 -40 -20 {}
+L 4 -60 20 -40 20 {}
+L 4 40 0 60 0 {}
+L 4 -10 -60 -10 -25 {}
+L 4 -10 25 -10 60 {}
+B 5 -62.5 -22.5 -57.5 -17.5 {name=PLUS dir=in}
+B 5 -62.5 17.5 -57.5 22.5 {name=MINUS dir=in}
+B 5 -12.5 -62.5 -7.5 -57.5 {name=VDD dir=in}
+B 5 -12.5 57.5 -7.5 62.5 {name=VSS dir=in}
+B 5 57.5 -2.5 62.5 2.5 {name=OUT dir=out}
+T {+} -35 -25 0 0 0.3 0.3 {}
+T {-} -35 10 0 0 0.3 0.3 {}
+T {VDD} 0 -60 0 0 0.2 0.2 {}
+T {VSS} 0 48 0 0 0.2 0.2 {}
+T {@name} 25 -30 0 0 0.25 0.25 {}
+T {Avol=@Avol
+GBW=@GBW
+Slew=@Slew} 45 15 0 0 0.2 0.2 {}

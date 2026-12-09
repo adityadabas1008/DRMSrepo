@@ -1,38 +1,59 @@
 ** sch_path: /foss/designs/xschem/behav_circuit/behav_circuit_2nd_order.sch
-**.subckt behav_circuit_2nd_order
-S1 net1 net9 phi1 0 SW1
-C1 net3 y1 1p
+**.subckt behav_circuit_2nd_order vin
+*.ipin vin
+S1 net1 vin phi1 0 SW1
+C1 net3 y1 27p
 VCLK1 phi1 0 PULSE(0 1.8 10n 1n 1n 480n 1u)
-x1 0 y1 net3 comp_ngspice OFFSET=0 AMPLITUDE=5 GAIN=100000 ROUT=10 COUT=1p
-S2 a1 net1 phi2 0 SW1
+S2 v net1 phi2 0 SW1
 S3 0 net2 phi1 0 SW1
 S4 net3 net2 phi2 0 SW1
-C2 net1 net2 1p
+C2 net1 net2 4.7p
 VCLK2 phi2 0 PULSE(0 1.8 510n 1n 1n 480n 1u)
-S5 net4 net10 phi1 0 SW1
-C3 net6 y2 1p
-x2 0 y2 net6 comp_ngspice OFFSET=0 AMPLITUDE=5 GAIN=100000 ROUT=10 COUT=1p
-S6 a2 net4 phi2 0 SW1
+S5 net4 y1 phi1 0 SW1
+C3 net6 y2 30p
+S6 0 net4 phi2 0 SW1
 S7 0 net5 phi1 0 SW1
 S8 net6 net5 phi2 0 SW1
-C4 net4 net5 1p
-VIN vin 0 SIN(0 0.5 488.28125)
-x3 net11 net7 0 comp_ngspice OFFSET=0 AMPLITUDE=2 GAIN=100000 ROUT=10 COUT=1p
-S9 net8 net7 phi1 0 SW1
-E1 v 0 net8 0 1
-C5 net8 0 1p
-Eb1 net9 0 vin 0 {b1}
-Ec1 net10 0 y1 0 {c1}
-Ec2 net11 0 y2 0 {c2}
-Ea1 a1 0 v 0 {a1}
-Ea2 a2 0 v 0 {a2}
+C4 net4 net5 6p
+S10 net7 0 phi1 0 SW1
+S11 v net7 phi2 0 SW1
+S12 0 net8 phi1 0 SW1
+S13 net6 net8 phi2 0 SW1
+C6 net7 net8 3.7p
+X1 0 net3 +2.5V -2.5V y1 UniversalOpAmp2 Avol=10000 GBW=20Meg Slew=10Meg Vos=0 Rout=10 ilimit=1m
+VCLK3 +2.5V 0 2.5
+VCLK4 0 -2.5V 2.5
+X2 0 net6 +2.5V -2.5V y2 UniversalOpAmp2 Avol=10000 GBW=20Meg Slew=10Meg Vos=0 Rout=10 ilimit=1m
+A1 [ y2 ] [ net9 ] COMP_MODEL
+A2 [ phi1 ] [ net10 ] CLK_MODEL
+A3 [ net11 ] [ v ] DAC_MODEL
+A4 net9 net10 null null net11 net12 LATCH_MODEL
+* noconn #net12
 **** begin user architecture code
 
 
 .include /foss/designs/DSM_coefficients.inc
+.include /foss/designs/DSM_input.inc
+.include /foss/designs/ngspice/UniversalOpAmp4NGS.lib
 
 .tran 10n 4100u 0 2n
-.save all
+.save v(vin) v(y1) v(y2) v(v)
+
+.model COMP_MODEL adc_bridge(
++ in_low=-1n in_high=-1n
++ rise_delay=1n fall_delay=1n)
+
+.model CLK_MODEL adc_bridge(
++ in_low=0.9 in_high=0.9
++ rise_delay=1n fall_delay=1n)
+
+.model LATCH_MODEL d_dlatch(
++ data_delay=1n enable_delay=1n
++ rise_delay=1n fall_delay=1n ic=1)
+
+.model DAC_MODEL dac_bridge(
++ out_low=-1 out_high=1 out_undef=0
++ t_rise=1n t_fall=1n)
 
 .control
 run
@@ -44,13 +65,10 @@ plot v(phi1) v(phi2) xlimit 0 3u
 plot v(vin) v(y1) v(y2)
 
 *Integrator Ausgaenge im Detail
-plot v(vin) v(y1) v(y2) xlimit 400u 500u
+plot v(vin) v(y1) v(y2) xlimit 400u 402u
 
 *Bitstream
 plot v(v) xlimit 400u 500u
-
-*Gewichtete Rueckkopplung
-plot v(a1) v(a2) xlimit 400u 500u
 
 *Maximale Integrator-Aussteuerungen
 meas tran y1_max MAX v(y1)
@@ -60,7 +78,7 @@ meas tran y2_min MIN v(y2)
 
 *Abtastung fuer Matlab mit 1 MHz
 let lin-tstart = 480n
-let lin-tstop = 4100u
+let lin-tstop = 4099.48u
 let lin-tstep = 1u
 
 linearize v(vin) v(y1) v(y2) v(v)
@@ -77,24 +95,9 @@ wrdata /foss/designs/DSM_ngspice.txt v(vin) v(y1) v(y2) v(v)
 
 **** end user architecture code
 **.ends
-
-* expanding   symbol:  comp_ngspice.sym # of pins=3
-** sym_path: /foss/designs/ngspice/comp_ngspice.sym
-** sch_path: /foss/designs/ngspice/comp_ngspice.sch
-.subckt comp_ngspice PLUS OUT MINUS  OFFSET=0 AMPLITUDE=5 GAIN=100 ROUT=1000 COUT=1p
-*.ipin PLUS
-*.ipin MINUS
-*.opin OUT
-B1 IOUT 0 V = {OFFSET + AMPLITUDE/2*(tanh(V(IPLUS,IMINUS)*GAIN*2/AMPLITUDE))}
-R1 OUT IOUT {ROUT}
-C3 OUT 0 {COUT}
-V1 IPLUS PLUS 0
-V2 IMINUS MINUS 0
-.ends
-
 **** begin user architecture code
 .MODEL SW1 SW
 + VT=0.9 VH=0.01
-+ RON=0.01 ROFF=10G
++ RON=100 ROFF=100G
 **** end user architecture code
 .end

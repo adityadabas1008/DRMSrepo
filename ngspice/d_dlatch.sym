@@ -1,0 +1,26 @@
+v {xschem version=3.4.5 file_version=1.2}
+G {type=primitive
+format="@name @@D @@EN null null @@Q @@QN @model"
+template="name=A1 model=LATCH_MODEL"
+}
+V {}
+S {}
+E {}
+L 4 -40 -40 40 -40 {}
+L 4 -40 40 40 40 {}
+L 4 -40 -40 -40 40 {}
+L 4 40 -40 40 40 {}
+L 4 -60 -20 -40 -20 {}
+L 4 -60 20 -40 20 {}
+L 4 40 -20 60 -20 {}
+L 4 40 20 60 20 {}
+B 5 -62.5 -22.5 -57.5 -17.5 {name=D dir=in}
+B 5 -62.5 17.5 -57.5 22.5 {name=EN dir=in}
+B 5 57.5 -22.5 62.5 -17.5 {name=Q dir=out}
+B 5 57.5 17.5 62.5 22.5 {name=QN dir=out}
+T {D} -35 -25 0 0 0.25 0.25 {}
+T {EN} -35 15 0 0 0.25 0.25 {}
+T {Q} 20 -25 0 0 0.25 0.25 {}
+T {QN} 15 15 0 0 0.25 0.25 {}
+T {D-Latch} -25 -5 0 0 0.25 0.25 {}
+T {@name} 15 -55 0 0 0.25 0.25 {}

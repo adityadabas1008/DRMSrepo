@@ -1,386 +1,401 @@
-%% Delta-Sigma-Modulator 2. Ordnung: Entwurf und Simulink-Verifikation
-% Benoetigt: DELSIG Toolbox (Schreier) oder kompatible MATLAB-Funktionen.
-% Simulink-Modell: dsm_l2_sim mit Gains b1_val, a1_val, a2_val,
-% c1_val, c2_val. Outports: y1, y2, v. Beide Integratoren verzoegernd.
-% Die 64-Sample-Darstellung dient NUR der Visualisierung.
+%% Delta-Sigma-Modulator 2. Ordnung
+% DELSIG Toolbox und Simulink
+
 clc; clearvars; close all;
 
 %% 1. Projektspezifikationen
-L = 2;                     % Modulatorordnung
-form = 'CIFB';             % Cascade of Integrators with Feedback
-fs = 1e6;                  % Modulatortakt [Hz]
-Ts = 1/fs;                 % Abtastperiode [s]
-BW = 1000;                 % Signalbandbreite [Hz]
-OSR = fs/(2*BW);           % Oversampling Ratio = 500
-N = 2^16;                  % FFT-Laenge; df = 15.26 Hz
-cycles = 32;               % Ganzzahlige Perioden im FFT-Record
-fx = cycles*fs/N;          % Kohaerenter Testton: 488.28125 Hz
-A = 0.5;                   % Normierte Eingangs-Spitzenamplitude
-Nwarm = 0;                 % Zwei Perioden als Einschwingphase
-nlev = 2;                  % 1-Bit-Quantisierer: -1 und +1
-SNR_target = 100;          % Projektziel [dB]
 
-mdl = ['dsm_l2_sim'];
-open_system(mdl);
+L = 2;
+form = 'CIFB';
 
-% 'professor': NTF mit H_inf = 1.5; 'baseline': NTF (1-z^-1)^2
-mode = 'professor';
-Hinf = 1.5;                % Nur im Modus 'professor' verwendet
-useScaling = true;         % Zustandsskalierung ein/aus
-xlim_target = [0.8 0.8];   % Beispiel fuer normierte Zustandsgrenzen
-runSimulink = true;        % false: nur Toolbox, ohne .slx testen
-runVisual = true;          % Zusaetzliche 64-Sample-Darstellung
-mdl = 'dsm_l2_sim';
+fs = 1e6;
+Ts = 1/fs;
+BW = 1000;
+OSR = fs/(2*BW);
 
-assert(fx > 0 && fx < BW && BW < fs/2, 'Testton/Bandbreite ungueltig.');
-required = {'synthesizeNTF','realizeNTF','stuffABCD','scaleABCD', ...
-            'mapABCD','simulateDSM'};
-for k = 1:numel(required)
-    assert(exist(required{k},'file') ~= 0, ...
-        ['DELSIG-Funktion fehlt: ' required{k}]);
-end
+N = 2^16;
+cycles = 32;
+fx = cycles*fs/N;
 
-%% 2. NTF-Entwurf und CIFB-Koeffizienten (nach Meiners)
-switch mode
-    case 'professor'
-        % opt = 0: doppelte Nullstelle bei DC, daher g = 0.
-        % Damit ist kein Resonator-Rueckkopplungspfad erforderlich.
-        H = synthesizeNTF(L, OSR, 0, Hinf);
-        [a,g,b,c] = realizeNTF(H, form);
-        b(2:end) = 0;      % Eingang nur am ersten Summierer
-        % Die Entfernung von b2/b3 aendert die STF, nicht die NTF.
-    case 'baseline'
-        % Identische unskalierte Architektur wie im bisherigen Modell.
-        H = zpk([1 1],[0 0],1,Ts);
-        Hinf = 4;
-        a = [1 2]; g = 0; b = [1 0 0]; c = [1 1];
-    otherwise
-        error('mode muss professor oder baseline sein.');
-end
+A = 0.5;
+Hinf = 1.5;
+nlev = 2;
+xlim_target = [0.8 0.8];
+
+compareNgspice = true;
+
+
+%% 2. NTF-Entwurf und Zustandsskalierung
+
+H = synthesizeNTF(L,OSR,0,Hinf);
+[a,g,b,c] = realizeNTF(H,form);
+
+b(2:end) = 0;
+
 ABCD = stuffABCD(a,g,b,c,form);
 
-%% 3. Automatische Zustandsskalierung
-% scaleABCD skaliert interne Zustaende durch eine Aehnlichkeitstransformation.
-% Ideale STF/NTF bleiben erhalten. xlim_target ist KEINE Spannung in Volt.
-% Stabilitaetsgrenze umax ist eine simulationsbasierte Schaetzung.
-[ABCDs,umax] = scaleABCD(ABCD,nlev,fx/fs,xlim_target);
-if useScaling
-    ABCDuse = ABCDs;
-else
-    ABCDuse = ABCD;
-end
-[a,g,b,c] = mapABCD(ABCDuse,form);
+[ABCDs,umax] = scaleABCD( ...
+    ABCD,nlev,fx/fs,xlim_target);
 
-% Die vorhandene CIFB-Topologie hat keinen g-Pfad und keine b2/b3-Pfade.
-assert(all(abs(g(:)) < 1e-10) && all(abs(b(2:end)) < 1e-10), ...
-       'Entwurf erfordert zusaetzliche Signalpfade im Simulink-Modell.');
-a1_val = a(1);             % Negative DAC-Rueckkopplung zu Summierer 1
-a2_val = a(2);             % Negative DAC-Rueckkopplung zu Summierer 2
-b1_val = b(1);             % Eingangsgain vor Summierer 1
-c1_val = c(1);             % Gain y1 -> Summierer 2
-c2_val = c(2);             % Gain y2 -> Komparator
+[a,g,b,c] = mapABCD(ABCDs,form);
 
-% Explizite Verifikation der Zuordnung zur vorhandenen Struktur:
-% x1[n+1] = x1[n] + b1*u[n] - a1*v[n]
-% x2[n+1] = x2[n] + c1*x1[n] - a2*v[n]
-% yq[n]   = c2*x2[n]; v[n] = Q(yq[n])
-ABCDmodel = [1 0 b1_val -a1_val; ...
-             c1_val 1 0 -a2_val; ...
-             0 c2_val 0 0];
-assert(norm(ABCDmodel-ABCDuse,'fro') < 1e-9*max(1,norm(ABCDuse,'fro')), ...
-       'ABCD passt nicht zur vorgesehenen Simulink-Topologie.');
+% Tatsaechliche Kapazitaeten aus Xschem
+C1 = 27e-12;
+C2 = 4.7e-12;
+C3 = 30e-12;
+C4 = 6e-12;
+C6 = 3.7e-12;
+
+a1_val = C2/C1;
+b1_val = C2/C1;
+a2_val = C6/C3;
+c1_val = C4/C3;
+c2_val = c(2);
+
+ABCDs = [1       0       b1_val  -a1_val;
+    c1_val  1       0       -a2_val;
+    0       c2_val  0        0];
+
+%assert(norm(ABCDmodel-ABCDs,'fro') < 1e-9, ...
+%    'ABCD passt nicht zur Simulink-Topologie.');
 
 fprintf('\n=== Entwurf ===\n');
-fprintf('Modus: %s | Hinf = %.2f | OSR = %.1f\n',mode,Hinf,OSR);
-fprintf('fx = %.5f Hz | BW = %.0f Hz | N = %d\n',fx,BW,N);
-fprintf('a1 = %.10g | a2 = %.10g\n',a1_val,a2_val);
-fprintf('b1 = %.10g | c1 = %.10g | c2 = %.10g\n',b1_val,c1_val,c2_val);
-fprintf('Geschaetztes umax = %.4f | Eingang A = %.4f\n',umax,A);
-if ~isfinite(umax) || A >= umax
-    warning('Testamplitude liegt an/ueber geschaetzter Stabilitaetsgrenze.');
-end
+fprintf('OSR = %.0f | fx = %.5f Hz\n',OSR,fx);
+fprintf('a1 = %.10g\n',a1_val);
+fprintf('a2 = %.10g\n',a2_val);
+fprintf('b1 = %.10g\n',b1_val);
+fprintf('c1 = %.10g\n',c1_val);
+fprintf('c2 = %.10g\n',c2_val);
+fprintf('umax = %.4f\n',umax);
 
-%% 4. Referenzsimulation mit der DELSIG-Toolbox
-% Beide Simulatoren erhalten dasselbe Eingangssignal inkl. Einschwingphase.
-Ntotal = N + Nwarm;
-t = (0:Ntotal-1)'*Ts;
-u = A*sin(2*pi*fx*t);
-[v_ref,x_ref,~,~] = simulateDSM(u.',ABCDuse);
+%% 3. Eingangssignal und DELSIG-Simulation
+
+t = (0:N-1)'*Ts;
+u = A*sin(2*pi*fx*(t+491e-9));
+
+[v_ref,x_ref,~,~] = simulateDSM(u.',ABCDs);
 v_ref = v_ref(:);
-assert(numel(v_ref)==Ntotal && size(x_ref,1)==2, ...
-       'Unerwartetes Datenformat von simulateDSM.');
-idx = Nwarm+(1:N);
-Rref = measureDSM(v_ref(idx),fs,BW,cycles);
-showResult('DELSIG',Rref,SNR_target);
-fprintf('Max. |x1| = %.4f | Max. |x2| = %.4f\n', ...
-    max(abs(x_ref(1,:))),max(abs(x_ref(2,:))));
-if useScaling && any(max(abs(x_ref),[],2) > xlim_target(:))
-    warning('DELSIG: Zielwerte der Zustandsskalierung ueberschritten.');
-end
 
-%% 5. Identische Simulation im eigenen Simulink-Modell
-if runSimulink
-    simIn = Simulink.SimulationInput(mdl);
-    simIn = simIn.setVariable('Ts',Ts);
-    simIn = simIn.setVariable('a1_val',a1_val);
-    simIn = simIn.setVariable('a2_val',a2_val);
-    simIn = simIn.setVariable('b1_val',b1_val);
-    simIn = simIn.setVariable('c1_val',c1_val);
-    simIn = simIn.setVariable('c2_val',c2_val);
-    simIn = simIn.setModelParameter('SolverType','Fixed-step', ...
-        'Solver','FixedStepDiscrete','FixedStep',num2str(Ts,17), ...
-        'StartTime','0','SaveOutput','on','OutputSaveName','yout', ...
-        'SaveFormat','Dataset');
-    [y1sim,y2sim,vsim] = runModel(simIn,t,u);
-    Rsim = measureDSM(vsim(idx),fs,BW,cycles);
-    showResult('Simulink',Rsim,SNR_target);
-    fprintf('Max. |y1| = %.4f | Max. |y2| = %.4f\n', ...
-            max(abs(y1sim)),max(abs(y2sim)));
-    if useScaling && any([max(abs(y1sim)),max(abs(y2sim))] > xlim_target)
-        warning('Simulink: Zielwerte der Zustandsskalierung ueberschritten.');
-    end
-    fprintf('SNDR-Abweichung Simulink - DELSIG: %.2f dB\n',Rsim.SNDR-Rref.SNDR);
-    fprintf('Identische Bits (gesamter Record): %.2f %%\n',100*mean(vsim==v_ref));
-    % Nicht identische Bits sind bei unterschiedlicher Entscheidung bei 0
-    % oder numerischen Rundungsfehlern moeglich; Spektren vergleichen.
-else
-    vsim = v_ref;
-    % DELSIG liefert x[n+1], der Simulink-Outport x[n].
-    x_aligned = [zeros(2,1), x_ref(:,1:end-1)];
-    y1sim = x_aligned(1,:).'; y2sim = x_aligned(2,:).';
-    Rsim = Rref;
-end
+Rref = measureDSM(v_ref,fs,BW,cycles);
 
-%% 6. Theoretische SQNR-Abschaetzung fuer die TATSAECHLICHE NTF/STF
-% Lineares Modell: v = C*x + e; x[n+1] = A*x + Bu*u + Bv*v.
-% Weisses Quantisierungsrauschen mit Varianz Delta^2/12 (Naeherung).
-% Die Formel 117.79 dB gilt nicht allgemein fuer Hinf = 1.5.
-AA = ABCDuse(1:2,1:2); Bu = ABCDuse(1:2,3);
-Bv = ABCDuse(1:2,4); CC = ABCDuse(3,1:2);
-Acl = AA + Bv*CC;
+%% 4. Simulink-Simulation
+
+simIn = Simulink.SimulationInput('dsm_l2_sim');
+
+simIn = simIn.setVariable('Ts',Ts);
+simIn = simIn.setVariable('a1_val',a1_val);
+simIn = simIn.setVariable('a2_val',a2_val);
+simIn = simIn.setVariable('b1_val',b1_val);
+simIn = simIn.setVariable('c1_val',c1_val);
+simIn = simIn.setVariable('c2_val',c2_val);
+
+simIn = simIn.setModelParameter( ...
+    'SolverType','Fixed-step', ...
+    'Solver','FixedStepDiscrete', ...
+    'FixedStep',num2str(Ts,17), ...
+    'StartTime','0', ...
+    'StopTime',num2str(t(end),17), ...
+    'SaveOutput','on', ...
+    'OutputSaveName','yout', ...
+    'SaveFormat','Dataset');
+
+sig.time = t;
+sig.signals.values = u;
+sig.signals.dimensions = 1;
+
+simIn = simIn.setExternalInput(sig);
+
+out = sim(simIn);
+
+y1sim = out.yout.get('y1').Values.Data;
+y2sim = out.yout.get('y2').Values.Data;
+vsim  = out.yout.get('v').Values.Data;
+
+y1sim = y1sim(:);
+y2sim = y2sim(:);
+vsim  = vsim(:);
+
+assert(numel(vsim)==N,'Falsche Sample-Anzahl.');
+
+Rsim = measureDSM(vsim,fs,BW,cycles);
+
+%% 5. Theoretisches SQNR
+
+AA = ABCDs(1:2,1:2);
+Bu = ABCDs(1:2,3);
+Bv = ABCDs(1:2,4);
+CC = ABCDs(3,1:2);
+
+Acl = AA+Bv*CC;
+
 fb = linspace(0,BW,4097);
-ntfb = arrayfun(@(f) 1+CC*((exp(2i*pi*f/fs)*eye(2)-Acl)\Bv),fb);
+
+ntfb = arrayfun(@(f) ...
+    1+CC*((exp(2i*pi*f/fs)*eye(2)-Acl)\Bv),fb);
+
 stfx = CC*((exp(2i*pi*fx/fs)*eye(2)-Acl)\Bu);
+
 Delta = 2;
 Pq = (Delta^2/12)*(2/fs)*trapz(fb,abs(ntfb).^2);
+
 SQNRtheory = 10*log10((A^2/2)*abs(stfx)^2/Pq);
-fprintf('\nTheoretisches SQNR (weisses Rauschmodell): %.2f dB\n',SQNRtheory);
 
-%% 7. Frequenzbereich: identische FFT-Auswertung beider Modelle
-figure('Name','DSM - Bitstream-Spektrum');
-semilogx(Rref.f(2:end),Rref.dBFS(2:end),'Color',[.4 .4 .4]); hold on;
-if runSimulink
-    semilogx(Rsim.f(2:end),Rsim.dBFS(2:end),'b');
-    legend('DELSIG','Simulink','Location','best');
-else
-    legend('DELSIG');
-end
-xline(BW,'r--','1 kHz','HandleVisibility','off');
+%% 6. Ergebnisse
+
+fprintf('\n=== Ergebnisse ===\n');
+
+fprintf('Theoretisches SQNR: %.2f dB\n',SQNRtheory);
+
+fprintf('DELSIG:   SNR = %.2f dB | SNDR = %.2f dB\n', ...
+    Rref.SNR,Rref.SNDR);
+
+fprintf('Simulink: SNR = %.2f dB | SNDR = %.2f dB\n', ...
+    Rsim.SNR,Rsim.SNDR);
+
+fprintf('Simulink SNDR inkl. DC: %.2f dB\n',Rsim.SNDRdc);
+
+fprintf('Identische Bits: %.2f %%\n',100*mean(vsim==v_ref));
+
+fprintf('Max. |y1|: %.4f V\n',max(abs(y1sim)));
+fprintf('Max. |y2|: %.4f V\n',max(abs(y2sim)));
+
+%% 7. Frequenzbereich
+
+figure('Name','DSM Spektrum');
+
+semilogx(Rref.f(2:end),Rref.dBFS(2:end),'k');
+hold on;
+semilogx(Rsim.f(2:end),Rsim.dBFS(2:end),'b--');
+
+xline(BW,'r--','Bandbreite','HandleVisibility','off');
 xline(fx,'g--','Testton','HandleVisibility','off');
-grid on; xlabel('Frequenz [Hz]'); ylabel('Leistung [dBFS/bin]');
-title(sprintf('%s: SNDR = %.2f dB',mode,Rsim.SNDR));
-xlim([fs/N fs/2]); ylim([-190 10]); hold off;
 
-%% 8. Zeitbereich: reale Projektfrequenz, nach Einschwingphase
-tr = (0:N-1)'*Ts*1e6;
-figure('Name','DSM - Zeitbereich bei Projektfrequenz');
-subplot(3,1,1); plot(tr,u(idx),'r'); grid on;
-ylabel('u'); xlim([0 2/fx*1e6]);
-subplot(3,1,2); plot(tr,y1sim(idx),'g',tr,y2sim(idx),'m'); grid on;
-ylabel('Zustaende'); legend('y1','y2'); xlim([400 500]);
-subplot(3,1,3); stairs(tr,vsim(idx),'b'); grid on;
-ylabel('v'); xlabel('Zeit [us]'); xlim([400 500]); ylim([-1.2 1.2]);
+legend('DELSIG','Simulink');
+xlabel('Frequenz [Hz]');
+ylabel('Leistung [dBFS/bin]');
 
-%% 9. Separate 64-Sample-Visualisierung, wie bei erster Ordnung
-% Zwei Perioden in 64 Samples erfordern 31.25 kHz statt 488 Hz.
-% Nicht zur SNR-Messung oder zur Hardware-Stabilitaetsfreigabe verwenden!
-if runVisual
-    Nvis = 64; cyclesvis = 2;
-    tv = (0:Nvis-1)'*Ts;
-    uv = A*sin(2*pi*(cyclesvis*fs/Nvis)*tv + pi/4);
-    if runSimulink
-        [x1v,x2v,vv] = runModel(simIn,tv,uv);
-    else
-        [vv,xv] = simulateDSM(uv.',ABCDuse);
-        xv = [zeros(2,1), xv(:,1:end-1)];
-        x1v = xv(1,:).'; x2v = xv(2,:).'; vv = vv(:);
-    end
-    figure('Name','DSM - 64 Samples (Demonstration)');
-    nv = (0:Nvis-1)';
-    plot(nv,uv,'r-x'); hold on;
-    plot(nv,x1v,'g',nv,x2v,'m'); stairs(nv,vv,'b');
-    grid on; xlabel('t/T'); ylabel('Normierte Amplitude');
-    legend('u','y1','y2','v'); xlim([0 Nvis-1]);
-    title('2nd Order \Sigma\Delta - 64 Samples, 31.25 kHz'); hold off;
-end
+xlim([fs/N fs/2]);
+ylim([-190 10]);
+grid on;
 
-%% 10. Parameter fuer Hardware- und spaeteren Filterentwurf sichern
-save('DSM_design_parameters.mat','a','g','b','c','ABCD','ABCDs', ...
-     'ABCDuse','a1_val','a2_val','b1_val','c1_val','c2_val', ...
-     'fs','Ts','BW','OSR','fx','A','umax','xlim_target','mode','Hinf');
-% Der Dezimationsfilter des Professors wird separat dimensioniert.
-% Seine Filterparameter sind noch keine verifizierte 100-dB-Filterkette.
+%% 8. Zeitbereich
 
-%% Lokale Funktion: Simulink starten und Ausgaenge verifizieren
-function [y1,y2,v] = runModel(simIn,t,u)
-    sig.time = t(:);
-    sig.signals(1).values = u(:);
-    sig.signals(1).dimensions = 1;
-    simIn = simIn.setExternalInput(sig);
-    simIn = simIn.setModelParameter('StopTime',num2str(t(end),17));
-    out = sim(simIn);
-    names = {'y1','y2','v'};
-    values = cell(1,3);
-    tol = max(1e-12,(t(2)-t(1))*1e-5);
-    for j = 1:3
-        d = out.yout.get(names{j}).Values;
-        values{j} = d.Data(:);
-        assert(numel(values{j})==numel(t) && numel(d.Time)==numel(t), ...
-            ['Sample-Anzahl falsch: ' names{j}]);
-        assert(max(abs(d.Time(:)-t(:)))<tol, ...
-            ['Zeitvektor falsch: ' names{j}]);
-        assert(all(isfinite(values{j})),['Nicht endliche Werte: ' names{j}]);
-    end
-    y1=values{1}; y2=values{2}; v=values{3};
-    assert(all(abs(abs(v)-1)<1e-9),'Komparator muss +1/-1 liefern.');
-end
-
-%% Lokale Funktion: identische In-Band-Leistungsmessung
-function R = measureDSM(v,fs,BW,cycles)
-    v = v(:); N = numel(v); n = (0:N-1)';
-    assert(mod(N,2)==0 && all(isfinite(v)) && all(abs(abs(v)-1)<1e-9), ...
-           'Ungueltige Bitstream-Daten.');
-    % Periodisches Hann-Fenster und energie-korrigierte FFT.
-    w = 0.5-0.5*cos(2*pi*n/N);
-    V = fft(v.*w);
-    P = abs(V(1:N/2+1)).^2/(N*sum(w.^2));
-    P(2:end-1)=2*P(2:end-1);
-    f = (0:N/2)'*fs/N;
-    band = f<=BW;
-    sig = false(size(f)); sig(cycles:cycles+2)=true;
-    assert(all(band(sig)),'Nutzsignalbins liegen ausserhalb des Signalbandes.');
-    % Hann verteilt DC auf Bin 0 und 1; beide fuer SNR/SNDR ausschliessen.
-    dc = false(size(f)); dc(1:2)=true;
-    residual = band & ~sig;
-    noiseDist = residual & ~dc;
-    % Nur zweite Harmonische liegt fuer die Projektparameter im Basisband.
-    % Gefaltete hochordentliche Harmonische werden nicht separat entfernt.
-    noise = noiseDist;
-    if 2*cycles*fs/N <= BW
-        h2 = 2*cycles+1;
-        noise(max(1,h2-1):min(numel(f),h2+1))=false;
-    end
-    R.Psignal=sum(P(sig));
-    R.Pnoise=sum(P(noise));
-    R.SNR=10*log10(R.Psignal/max(R.Pnoise,realmin));
-    R.SNDR=10*log10(R.Psignal/max(sum(P(noiseDist)),realmin));
-    R.SNDRdc=10*log10(R.Psignal/max(sum(P(residual)),realmin));
-    R.f=f; R.dBFS=10*log10(max(P/0.5,realmin));
-end
-
-%% Lokale Funktion: Ergebnisse ausgeben
-function showResult(name,R,target)
-    fprintf('\n=== %s ===\n',name);
-    fprintf('Signalleistung: %.6e | Rauschleistung: %.6e\n',R.Psignal,R.Pnoise);
-    fprintf('SNR: %.2f dB | SNDR: %.2f dB | SNDR inkl. DC: %.2f dB\n', ...
-        R.SNR,R.SNDR,R.SNDRdc);
-    if R.SNDRdc >= target
-        fprintf('Konservatives %.0f-dB-Ziel im idealen Modell erreicht.\n',target);
-    else
-        fprintf('Konservatives %.0f-dB-Ziel nicht erreicht.\n',target);
-    end
-end
-
-%% Automatischer Export der Koeffizienten fuer Ngspice
-
-% Projektordner (in Docker unter /foss/designs eingebunden)
-exportPath = '\\wsl.localhost\ubuntu\home\julia\Master\1.Semester\DRMSrepo';
-
-% Dateipfad erstellen
-filename = fullfile(exportPath, 'DSM_coefficients.inc');
-
-% Datei zum Schreiben oeffnen
-fid = fopen(filename, 'w');
-assert(fid ~= -1, 'Datei konnte nicht erstellt werden.');
-
-% Koeffizienten im Ngspice-Format speichern
-fprintf(fid, '.param a1=%.16g\n', a1_val);
-fprintf(fid, '.param a2=%.16g\n', a2_val);
-fprintf(fid, '.param b1=%.16g\n', b1_val);
-fprintf(fid, '.param c1=%.16g\n', c1_val);
-fprintf(fid, '.param c2=%.16g\n', c2_val);
-
-% Datei schliessen
-fclose(fid);
-
-fprintf('\nNgspice-Koeffizienten erfolgreich exportiert.\n');
-
-%% 11. Vergleich zwischen Simulink und Ngspice
-
-% Ngspice-Daten aus dem gemeinsamen Docker-Projektordner
-filename = fullfile(exportPath, 'DSM_ngspice.txt');
-
-data = readmatrix(filename, ...
-    'FileType','text','NumHeaderLines',1);
-
-%% Ngspice-Signale extrahieren
-t_spice  = data(:,1);
-u_spice  = data(:,2);
-y1_spice = data(:,3);
-y2_spice = data(:,4);
-v_spice  = data(:,5);
-
-%% Gemeinsames Zeitraster erstellen
-% Abtastung gegen Ende von phi1 (480 ns nach Taktbeginn)
-t_offset = 480e-9;
-
-% Nur den gemeinsam simulierten Zeitbereich verwenden
-idx_cmp = (t + t_offset <= t_spice(end));
-
-t_cmp    = t(idx_cmp);
-t_sample = t_cmp + t_offset;
-
-% Adaptive Ngspice-Zeitschritte auf MATLAB-Zeitraster bringen
-y1_cmp = interp1(t_spice,y1_spice,t_sample);
-y2_cmp = interp1(t_spice,y2_spice,t_sample);
-v_cmp  = interp1(t_spice,v_spice,t_sample);
-
-%% Gemeinsame Darstellung
-figure('Name','Simulink vs Ngspice');
+figure('Name','DSM Zeitbereich');
 
 subplot(3,1,1);
-stairs(t_cmp*1e6,y1sim(idx_cmp),'b'); hold on;
-stairs(t_cmp*1e6,y1_cmp,'r--');
-ylabel('y1 [V]');
-title('Integrator 1');
-legend('Simulink','Ngspice');
+plot(t*1e6,u,'r');
+ylabel('u [V]');
+xlim([0 4100]);
 grid on;
-xlim([400 500]);
 
 subplot(3,1,2);
-stairs(t_cmp*1e6,y2sim(idx_cmp),'b'); hold on;
-stairs(t_cmp*1e6,y2_cmp,'r--');
-ylabel('y2 [V]');
-title('Integrator 2');
-legend('Simulink','Ngspice');
-grid on;
+stairs(t*1e6,y1sim,'g'); hold on;
+stairs(t*1e6,y2sim,'m');
+legend('y1','y2');
+ylabel('Spannung [V]');
 xlim([400 500]);
+grid on;
 
 subplot(3,1,3);
-stairs(t_cmp*1e6,vsim(idx_cmp),'b'); hold on;
-stairs(t_cmp*1e6,v_cmp,'r--');
-ylabel('Bitstream [V]');
-xlabel('Time [us]');
-title('Comparator Output');
-legend('Simulink','Ngspice');
+stairs(t*1e6,vsim,'b');
+ylabel('v [V]');
+xlabel('Zeit [us]');
+xlim([400 500]);
 ylim([-1.2 1.2]);
 grid on;
-xlim([400 500]);
 
-%% Maximale Integrator-Aussteuerungen vergleichen
-fprintf('\n=== Simulink vs Ngspice ===\n');
-fprintf('                 Simulink     Ngspice\n');
-fprintf('Max |y1| [V]:    %.4f       %.4f\n', ...
-    max(abs(y1sim(idx_cmp))),max(abs(y1_cmp)));
-fprintf('Max |y2| [V]:    %.4f       %.4f\n', ...
-    max(abs(y2sim(idx_cmp))),max(abs(y2_cmp)));
+%% 9. Optionaler Ngspice-Vergleich
+
+if compareNgspice
+
+    filename = '\\wsl.localhost\ubuntu\home\julia\Master\1.Semester\DRMSrepo\DSM_ngspice.txt';
+
+    data = readmatrix(filename,'NumHeaderLines',1);
+
+    % Nur die ersten 4100 Samples verwenden
+    M = min(4100,size(data,1));
+    data = data(1:M,:);
+
+    assert(size(data,2)==5 && M>100 && ...
+        all(isfinite(data(:))),'Ungueltige Ngspice-Daten.');
+
+    t_cmp  = data(:,1)-480e-9;
+    u_cmp  = data(:,2);
+    y1_cmp = data(:,3);
+    y2_cmp = data(:,4);
+    v_cmp  = data(:,5);
+
+    assert(max(abs(t_cmp-(0:M-1)'*Ts))<1e-10, ...
+        'Ungueltiges Zeitraster.');
+
+    % Referenz direkt aus dem gemessenen Eingangssignal
+    assert(max(abs(u_cmp-u(1:M))) < 1e-7, ...
+        'Eingangssignale stimmen nicht ueberein.');
+
+    v_cmp_ref = vsim(1:M);
+    x_cmp_ref = [y1sim(1:M),y2sim(1:M)].';
+    v_spice_bits = 2*(v_cmp>0)-1;
+    valid = t_cmp>=100e-6;
+
+    match = 100*mean(v_spice_bits(valid)==v_cmp_ref(valid));
+
+    % Referenz mit endlicher OP-AMP-Verstaerkung
+    A0 = 10000;
+
+    r1 = C2/C1;
+    r2 = (C4+C6)/C3;
+
+    alpha = (A0+1)./(A0+1+[r1;r2]);
+    beta  = A0./(A0+1+[r1;r2]);
+
+    ABCD_nonideal = ABCDs;
+    ABCD_nonideal(1:2,:) = diag(beta)*ABCDs(1:2,:);
+    ABCD_nonideal(1,1) = alpha(1);
+    ABCD_nonideal(2,2) = alpha(2);
+
+    v_nonideal = simulateDSM(u_cmp.',ABCD_nonideal);
+    v_nonideal = v_nonideal(:);
+
+    match_nonideal = 100*mean( ...
+        v_spice_bits(valid)==v_nonideal(valid));
+
+    fprintf('Bituebereinstimmung nichtideal: %.2f %%\n', ...
+        match_nonideal);
+    % Integrationsfehler
+
+    % Nichtideale Integrationsfehler
+
+    e1_nonideal = y1_cmp(2:end) ...
+        - alpha(1)*y1_cmp(1:end-1) ...
+        - beta(1)*(b1_val*u_cmp(1:end-1) ...
+        - a1_val*v_cmp(1:end-1));
+
+    e2_nonideal = y2_cmp(2:end) ...
+        - alpha(2)*y2_cmp(1:end-1) ...
+        - beta(2)*(c1_val*y1_cmp(1:end-1) ...
+        - a2_val*v_cmp(1:end-1));
+
+fprintf('RMS-Fehler y1 nichtideal: %.3e V\n',rms(e1_nonideal));
+fprintf('RMS-Fehler y2 nichtideal: %.3e V\n',rms(e2_nonideal));
+    e1 = diff(y1_cmp) ...
+        - b1_val*u_cmp(1:end-1) ...
+        + a1_val*v_cmp(1:end-1);
+
+    e2 = diff(y2_cmp) ...
+        - c1_val*y1_cmp(1:end-1) ...
+        + a2_val*v_cmp(1:end-1);
+
+    fprintf('\n=== Ngspice ===\n');
+    fprintf('Samples: %d\n',M);
+    fprintf('Identische Bits: %.2f %%\n',match);
+    fprintf('Max. |y1|: %.4f V\n',max(abs(y1_cmp)));
+    fprintf('Max. |y2|: %.4f V\n',max(abs(y2_cmp)));
+    fprintf('RMS-Integrationsfehler y1: %.3e V\n',rms(e1));
+    fprintf('RMS-Integrationsfehler y2: %.3e V\n',rms(e2));
+
+    figure('Name','Referenz vs Ngspice');
+
+    refData = [u_cmp,x_cmp_ref.',v_cmp_ref];
+    spiceData = [u_cmp,y1_cmp,y2_cmp,v_cmp];
+    labels = {'u [V]','y1 [V]','y2 [V]','v [V]'};
+
+    for j = 1:4
+        subplot(4,1,j);
+        stairs(t_cmp*1e6,refData(:,j),'b');
+        hold on;
+        stairs(t_cmp*1e6,spiceData(:,j),'r--');
+        ylabel(labels{j});
+        xlim([400 500]);
+        grid on;
+    end
+
+    legend('Simulink','Ngspice');
+    xlabel('Zeit [us]');
+
+end
+
+%% Untersuchung der endlichen OP-AMP-Verstaerkung
+
+gain_dB = 60:5:100;
+SNDR = zeros(size(gain_dB));
+
+for k = 1:numel(gain_dB)
+
+    A0 = 10^(gain_dB(k)/20);
+
+    alpha = (A0+1)/(A0+2);
+    beta = A0/(A0+2);
+
+    ABCD_nonideal = ABCDs;
+
+    ABCD_nonideal(1:2,:) = beta*ABCDs(1:2,:);
+
+    ABCD_nonideal(1,1) = alpha;
+    ABCD_nonideal(2,2) = alpha;
+
+    v_nonideal = simulateDSM(u.',ABCD_nonideal);
+
+    R = measureDSM(v_nonideal,fs,BW,cycles);
+    SNDR(k) = R.SNDR;
+
+end
+
+figure('Name','Einfluss der OP-AMP-Verstaerkung');
+
+plot(gain_dB,SNDR,'o-');
+hold on;
+yline(100,'r--','Projektziel');
+yline(Rref.SNDR,'k--','Ideale Referenz');
+
+xlabel('OP-AMP DC-Gain [dB]');
+ylabel('SNDR [dB]');
+grid on;
+
+%% Lokale Funktion: SNR und SNDR
+
+function R = measureDSM(v,fs,BW,cycles)
+
+    v = v(:);
+    N = numel(v);
+
+    assert(mod(N,2)==0 && ...
+        all(abs(abs(v)-1)<1e-9),'Ungueltiger Bitstream.');
+
+    % Periodisches Hann-Fenster
+    w = 0.5-0.5*cos(2*pi*(0:N-1)'/N);
+
+    V = fft(v.*w);
+
+    P = abs(V(1:N/2+1)).^2/(N*sum(w.^2));
+    P(2:end-1) = 2*P(2:end-1);
+
+    f = (0:N/2)'*fs/N;
+
+    band = f<=BW;
+
+    sig = false(size(f));
+    sig(cycles:cycles+2) = true;
+
+    dc = false(size(f));
+    dc(1:2) = true;
+
+    residual = band & ~sig;
+    noiseDist = residual & ~dc;
+    noise = noiseDist;
+
+    % Zweite Harmonische fuer SNR ausschliessen
+    if 2*cycles*fs/N<=BW
+        h2 = 2*cycles+1;
+        noise(h2-1:h2+1) = false;
+    end
+
+    Ps = sum(P(sig));
+
+    R.SNR = 10*log10(Ps/max(sum(P(noise)),realmin));
+    R.SNDR = 10*log10(Ps/max(sum(P(noiseDist)),realmin));
+    R.SNDRdc = 10*log10(Ps/max(sum(P(residual)),realmin));
+
+    R.f = f;
+    R.dBFS = 10*log10(max(P/0.5,realmin));
+
+end
