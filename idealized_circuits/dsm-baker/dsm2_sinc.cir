@@ -1,0 +1,110 @@
+.title dsm2 - mod and dff
+
+* PARAMETER
+.param VDD=5
+.param VREF=5
+.param VCM=VDD/2
+.param VOFF=Vcm
+.param Cs1=1p Ci1=6p Cs2=1p Ci2=3p
+
+** sine input signal parameters
+.param infreq=50k inampl=0.8*'VCM'
+** clock
+.param clkfreq=100Meg
+** simulation time
+.param simtime = 2m
+.csparam simtime = 'simtime'
+** sample clock cycles
+.param samples=500
+
+.options interp ; strongly reduces memory requirements
+
+* MAIN CIRCUIT
+VDD Vdd 0 {VDD}
+VCM Vcm 0 {VCM}
+
+Vphi1 phi1 0 PULSE(0 {VDD} 10n 0.1n 0.1n 4n {1/clkfreq})
+Vphi2 phi2 0 PULSE(0 {VDD} 5n 0.1n 0.1n 4n {1/clkfreq})
+
+Vin Vin 0 SINE({VOFF} {inamp} {infreq})
+
+* 1st stage
+XX1 vin phi2 phi1 N001 VDD N003 switches_2
+XX3 VCM phi2 phi1 Vfb VDD N005 switches_2
+Cs1 N005 N003 {Cs1}
+Ci1 vx1 N001 {Ci1} ic=0V
+XX2 N001 VCM vx1 Ideal_op_amp
+* 2nd stage
+XX7 vx1 phi1 phi2 N002 VDD N004 switches_2
+XX8 VCM phi1 phi2 Vfb VDD N006 switches_2
+Cs2 N006 N004 {Cs2}
+Ci2 vx2 N002 {Ci2} ic=0V
+XX6 N002 VCM vx2 Ideal_op_amp
+* Comparator
+XX4 vx2 VCM vq VDD phi1 Ideal_clocked_comparator
+
+XX5 VDD 0 vq Vfb INV
+
+XDFF vq phi1 vd vdi vdd 0 dff
+
+* block symbol definitions
+.subckt switches_2 P1 clk1 Clk2 P3 VDD P2
+S1 P2 P1 clk1 Vtrip switmod
+R1 Vtrip 0 100Meg
+R2 VDD Vtrip 100Meg
+S3 P3 P2 clk2 Vtrip switmod
+R3 P2 0 100Meg
+.model switmod SW
+.ends switches_2
+
+.model switch sw ron=.1
+
+.subckt Ideal_op_amp Vinm Vinp Out
+E1 Out 0 Vinp Vinm 1000Meg
+.ends Ideal_op_amp
+
+.subckt Ideal_clocked_comparator Vinm Vinp Vout VDD Clock
+E1 diff 0 Vinp Vinm 1
+S3 sample diff tp Clock switch
+S4 hold N001 Clock tp switch
+C1 sample 0 100p
+C2 hold 0 100p
+Etp tp 0 Vdd 0 0.5
+E2 N001 0 sample 0 1
+B1 Vout 0 V=v(hold)>0?v(vdd):0
+.model switch SW
+.ic v(hold)=1 v(sample)=1
+.ends Ideal_clocked_comparator
+
+.subckt INV Vdd Vss IN OUT
+B1 Out 0 V = v(in) > v(vdd)/2 ? v(vss) : v(vdd)
+.ends INV
+
+.subckt dff D Clk Q Qi VDD Vss
+A1 D CLK Qi Q VDD Vss DFLOP 
+.model dflop d_dff(clk_delay = 1e-9 set_delay = 0 
++ reset_delay = 0 ic = 0 rise_delay = 1e-9 fall_delay = 1e-9)
+.ends dff
+
+
+* ANALYSIS
+.control
+esave none
+save in mod ; save memory space
+tran 0.1u $&simtime
+rusage
+set xbrushwidth=2
+
+* digit density vs input
+plot in mod
+* modulator integrator out, digital out
+* plot xx1.cmp mod
+
+* spectral analysis
+linearize mod
+fft mod
+* noise shaping 20dB/decade
+plot db(mod) xlimit 1k 5Meg xlog ylimit 10 -90
+.endc
+
+.end

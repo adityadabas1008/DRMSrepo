@@ -1,0 +1,57 @@
+.title mod1 - 1st order delta-sigma modulator 
+* taken from CMOSedu by J. Baker, sim3
+
+* CIRCUIT
+Vphi1 phi1 0 PULSE(0V 5V 0ns 0.1ns 0.1ns 4ns 10ns)
+Vphi2 phi2 0 PULSE(0V 5V 5ns 0.1ns 0.1ns 4ns 10ns)
+VDD Vdd 0 5
+VCM Vcm 0 2.5
+Vref Vref 0 5
+
+Etrip trip 0 Vdd 0 0.5
+
+Vin Vin 0 SINE(2.5 2.4 500k)
+
+Cin N002 N001 0.25p
+Cint Vint diff 1p ic=0V
+
+XX1 Vref 0 cmp Vfb inv
+XX2 diff Vcm Vint ideal_op_amp
+XX3 Vdd 0 cmp out inv
+XX4 Vint Vcm cmp Vdd phi1 ideal_clocked_comparator
+S1 N001 Vin phi1 trip switch
+S2 Vfb N001 phi2 trip switch
+S3 N002 diff phi2 trip switch
+S4 Vcm N002 phi1 trip switch
+
+* block symbol definitions
+.subckt ideal_clocked_comparator Vinm Vinp Vout VDD Clock
+E1 diff 0 Vinp Vinm 1
+S3 sample diff tp Clock switch
+S4 hold N001 Clock tp switch
+C1 sample 0 100p
+C2 hold 0 100p
+Etp tp 0 Vdd 0 0.5
+E2 N001 0 sample 0 1
+B1 Vout 0 V=v(hold)>0?v(vdd):0
+.model switch SW
+.ic v(hold)=1 v(sample)=1
+.ends ideal_clocked_comparator
+
+.subckt inv Vdd Vss IN OUT
+B1 Out 0 V=v(in)>v(vdd)/2?v(vss):v(vdd)
+.ends inv
+
+.subckt ideal_op_amp Vinm Vinp Out
+E1 Out 0 Vinp Vinm 1000Meg
+.ends ideal_op_amp
+
+* ANALYSIS
+.tran 100u 4u uic
+.model switch sw ron=.1
+
+.control
+run
+plot v(vin) v(out) 
+.endc
+.end

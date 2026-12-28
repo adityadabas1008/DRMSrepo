@@ -1,0 +1,102 @@
+** sch_path: /foss/designs/idealized_circuits/dsm-xschem/tb_ideal_dsm1.sch
+**.subckt tb_ideal_dsm1 out
+*.opin out
+S1 Vin net1 phi1 trip SW1
+S2 net1 Vfb phi2 trip SW1
+S3 diff net2 phi2 trip SW1
+S4 net2 Vcm phi1 trip SW1
+x1 Vcm diff Vint ideal_opamp
+C2 diff Vint {C2}
+Vin Vin GND SINE(1.5 1.4 1k)
+Vref Vref GND {Vref}
+Vdd Vdd GND {Vdd}
+Vcm Vcm GND {Vcm}
+Vphi1 phi1 GND PULSE(0V 3V 0ns 0.1ns 0.1ns 0.4us 1us)
+Vphi2 phi2 GND PULSE(0V 3V 0.5us 0.1ns 0.1ns 0.4us 1us)
+Etrip trip GND Vdd GND {Etrip}
+C1 net1 net2 {C1}
+x3 Vdd cmp Vint Vcm phi1 ideal_comparator
+x5 Vfb cmp GND Vref ideal_inverter
+x2 out cmp GND Vdd ideal_inverter
+**** begin user architecture code
+
+
+.param temp=27 Etrip=0.5 Vref=3 Vdd=3 Vcm=Vdd/2 C1=0.25p C2=1p
+.option method=gear reltol=1e-4 sparse
+
+.control
+save V(Vin) V(Vint) V(out)
+tran 10n 5m
+plot vin out
+set wr_singlescale
+set wr_vecnames
+wrdata tb_ideal_dsm1.csv vin out
+
+* FFT Analysis
+linearize V(out)
+fft V(out)
+plot db(mag(V(out))) xlimit 10 100k ylimit -80 10
+.endc
+
+
+**** end user architecture code
+**.ends
+
+* expanding   symbol:  ideal_opamp.sym # of pins=3
+** sym_path: /foss/designs/ngspice/ideal_opamp.sym
+** sch_path: /foss/designs/ngspice/ideal_opamp.sch
+.subckt ideal_opamp inp inn out
+*.opin out
+*.ipin inp
+*.ipin inn
+E1 out GND inp inn 1Meg
+R1 out GND 100Meg
+.ends
+
+
+* expanding   symbol:  ideal_comparator.sym # of pins=5
+** sym_path: /foss/designs/ngspice/ideal_comparator.sym
+** sch_path: /foss/designs/ngspice/ideal_comparator.sch
+.subckt ideal_comparator Vdd Vout Vinn Vinp clk
+*.ipin Vinp
+*.ipin Vinn
+*.opin Vout
+*.iopin Vdd
+*.iopin clk
+E1 diff GND Vinp Vinn 1
+S1 diff sample tp clk SW1
+E2 net1 GND sample GND 1
+C1 sample GND 100p
+S2 net1 hold clk tp SW1
+C2 hold GND 100p
+B1 Vout GND V={v(hold)>0?v(Vdd):0}
+Etp tp GND Vdd GND 0.5
+**** begin user architecture code
+
+
+.ic v(hold)=1 v(sample)=1
+
+
+**** end user architecture code
+.ends
+
+
+* expanding   symbol:  ideal_inverter.sym # of pins=4
+** sym_path: /foss/designs/ngspice/ideal_inverter.sym
+** sch_path: /foss/designs/ngspice/ideal_inverter.sch
+.subckt ideal_inverter out in vss vdd
+*.iopin vdd
+*.ipin in
+*.opin out
+*.iopin vss
+B1 out GND V={v(in)>v(vdd)/2?v(vss):v(vdd)}
+* noconn vdd
+* noconn in
+* noconn vss
+.ends
+
+.GLOBAL GND
+**** begin user architecture code
+.MODEL SW1 SW( VT=0.9 VH=0.01 RON=0.01 ROFF=10G )
+**** end user architecture code
+.end

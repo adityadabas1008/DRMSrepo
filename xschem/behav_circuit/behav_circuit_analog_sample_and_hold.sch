@@ -24,11 +24,9 @@ N -80 -100 -80 -60 {lab=0}
 N 40 -140 60 -140 {lab=0}
 N 240 -170 340 -170 {lab=y1}
 N 150 -310 240 -310 {lab=y1}
-N 180 -160 240 -160 {lab=y1}
 N 30 -310 90 -310 {lab=#net3}
 N 30 -310 30 -180 {lab=#net3}
 N 0 -180 30 -180 {lab=#net3}
-N 240 -310 240 -170 {lab=y1}
 N 360 -570 360 -540 {lab=0}
 N 80 -570 80 -540 {lab=0}
 N 80 -660 80 -630 {lab=phi1}
@@ -60,7 +58,6 @@ N 700 -180 720 -180 {lab=#net5}
 N 720 -100 720 -60 {lab=0}
 N 930 -140 950 -140 {lab=0}
 N 1040 -250 1130 -250 {lab=y2}
-N 1070 -160 1130 -160 {lab=y2}
 N 920 -250 980 -250 {lab=#net6}
 N 920 -250 920 -180 {lab=#net6}
 N 870 -180 920 -180 {lab=#net6}
@@ -99,7 +96,7 @@ N 730 -620 780 -620 {lab=#net8}
 N -430 -180 -310 -180 {lab=vin}
 N 380 -180 490 -180 {lab=y1}
 N 1130 -170 1180 -170 {lab=y2}
-N 1130 -250 1130 -170 {lab=y2}
+N 1130 -190 1130 -170 {lab=y2}
 N 780 -550 780 -530 {lab=0}
 N 890 -630 1000 -630 {lab=v}
 N 600 -560 600 -550 {lab=0}
@@ -135,7 +132,6 @@ N 610 100 610 120 {lab=#net9}
 N 560 100 610 100 {lab=#net9}
 N 730 100 730 120 {lab=#net10}
 N 690 100 730 100 {lab=#net10}
-N 240 -170 240 -160 {lab=y1}
 N 40 -140 40 -60 {lab=0}
 N -280 -610 -280 -590 {lab=0}
 N -340 -610 -340 -590 {lab=0}
@@ -143,12 +139,18 @@ N -340 -610 -280 -610 {lab=0}
 N -280 -630 -280 -610 {lab=0}
 N -280 -720 -280 -690 {lab=+2.5V}
 N -280 -530 -280 -500 {lab=-2.5V}
-N 1130 -170 1130 -160 {lab=y2}
 N 930 -140 930 -60 {lab=0}
+N 240 -190 240 -170 {lab=y1}
+N 100 -190 240 -190 {lab=y1}
+N 240 -310 240 -190 {lab=y1}
+N 100 -130 100 -60 {lab=0}
+N 990 -130 990 -60 {lab=0}
+N 990 -190 1130 -190 {lab=y2}
+N 1130 -250 1130 -190 {lab=y2}
 C {switch_ngspice.sym} -280 -180 1 0 {name=S1 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {capa.sym} 120 -310 3 0 {name=C1
 m=1
 value=27p
@@ -159,15 +161,15 @@ C {gnd.sym} -80 -60 0 0 {name=l1 lab=0}
 C {switch_ngspice.sym} -200 -130 2 0 {name=S2 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {switch_ngspice.sym} -80 -130 2 0 {name=S3 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {switch_ngspice.sym} -30 -180 1 0 {name=S4 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {capa.sym} -130 -180 3 0 {name=C2
 m=1
 value=4.7p
@@ -184,7 +186,7 @@ C {gnd.sym} -10 -60 0 0 {name=l10 lab=0}
 C {switch_ngspice.sym} 520 -180 1 0 {name=S5 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {capa.sym} 1010 -250 3 0 {name=C3
 m=1
 value=30p
@@ -194,15 +196,15 @@ C {gnd.sym} 720 -60 0 0 {name=l3 lab=0}
 C {switch_ngspice.sym} 600 -130 2 0 {name=S6 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {switch_ngspice.sym} 720 -130 2 0 {name=S7 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {switch_ngspice.sym} 770 -180 1 0 {name=S8 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {capa.sym} 670 -180 3 0 {name=C4
 m=1
 value=6p
@@ -273,7 +275,7 @@ C {lab_pin.sym} 770 -110 3 0 {name=p13 sig_type=std_logic lab=phi1}
 C {switch_ngspice.sym} 700 -620 1 0 {name=S9 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {vcvs.sym} 890 -600 0 0 {name=E1 value=1}
 C {gnd.sym} 830 -530 0 0 {name=l19 lab=0}
 C {gnd.sym} 890 -530 0 0 {name=l20 lab=0}
@@ -296,20 +298,20 @@ C {gnd.sym} 600 -550 0 0 {name=l15 lab=0}
 C {switch_ngspice.sym} 530 100 1 0 {name=S10 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {gnd.sym} 730 220 0 0 {name=l17 lab=0}
 C {switch_ngspice.sym} 610 150 2 0 {name=S11 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {switch_ngspice.sym} 730 150 2 0 {name=S12 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {switch_ngspice.sym} 780 100 1 0 {name=S13 model=SW1
 device_model=".MODEL SW1 SW 
 + VT=0.9 VH=0.01
-+ RON=100 ROFF=100G "}
++ RON=0.01 ROFF=1T "}
 C {gnd.sym} 680 220 0 0 {name=l18 lab=0}
 C {gnd.sym} 490 60 0 0 {name=l22 lab=0}
 C {gnd.sym} 740 60 0 0 {name=l23 lab=0}
@@ -326,14 +328,12 @@ m=1
 value=3.7p
 footprint=1206
 device="ceramic capacitor"}
-C {UniversalOpAmp2.sym} 120 -160 2 1 {name=X1 Avol=10000 GBW=20Meg Slew=10Meg Vos=0 Rout=10 ilimit=1m}
 C {vsource.sym} -280 -660 0 0 {name=VCLK3 value=2.5}
 C {vsource.sym} -280 -560 0 0 {name=VCLK4 value=2.5}
 C {gnd.sym} -340 -590 0 0 {name=l27 lab=0}
 C {lab_pin.sym} -280 -720 0 0 {name=p17 sig_type=std_logic lab=+2.5V}
 C {lab_pin.sym} -280 -500 0 0 {name=p22 sig_type=std_logic lab=-2.5V}
-C {lab_pin.sym} 110 -220 0 0 {name=p23 sig_type=std_logic lab=-2.5V}
-C {lab_pin.sym} 110 -100 0 0 {name=p24 sig_type=std_logic lab=+2.5V}
-C {UniversalOpAmp2.sym} 1010 -160 2 1 {name=X2 Avol=10000 GBW=20Meg Slew=10Meg Vos=0 Rout=10 ilimit=1m}
-C {lab_pin.sym} 1000 -220 0 0 {name=p25 sig_type=std_logic lab=-2.5V}
-C {lab_pin.sym} 1000 -100 0 0 {name=p26 sig_type=std_logic lab=+2.5V}
+C {vcvs.sym} 990 -160 0 0 {name=E3 value=1e6}
+C {vcvs.sym} 100 -160 0 0 {name=E4 value=1e6}
+C {gnd.sym} 100 -60 0 0 {name=l28 lab=0}
+C {gnd.sym} 990 -60 0 0 {name=l29 lab=0}

@@ -1,0 +1,97 @@
+** sch_path: /foss/designs/probe.sch
+**.subckt probe vin
+*.ipin vin
+S1 net1 vin phi1 trip SW1
+C1 net3 y1 27p
+VCLK1 phi1 0 PULSE(0 3 10n 1n 1n 480n 1u)
+S2 v net1 phi2 trip SW1
+S3 vcm net2 phi1 trip SW1
+S4 net3 net2 phi2 trip SW1
+C2 net1 net2 4.7p
+VCLK2 phi2 0 PULSE(0 3 510n 1n 1n 480n 1u)
+S5 net4 y1 phi1 trip SW1
+C3 net6 y2 30p
+S6 vcm net4 phi2 trip SW1
+S7 vcm net5 phi1 trip SW1
+S8 net6 net5 phi2 trip SW1
+C4 net4 net5 6p
+S9 net7 vcm phi1 trip SW1
+S10 v net7 phi2 trip SW1
+S12 vcm net8 phi1 trip SW1
+S11 net6 net8 phi2 trip SW1
+C6 net7 net8 3.7p
+Vref Vref GND {Vref}
+Vdd Vdd GND {Vdd}
+Vcm Vcm GND {Vcm}
+Etrip trip GND Vdd GND {Etrip}
+E4 y1 vcm vcm net3 1e6
+E1 y2 vcm vcm net6 1e6
+E2 diff GND y2 vcm 1
+S13 diff sample trip phi1 SW1
+E3 net9 GND sample GND 1
+C5 sample GND 1p
+S14 net9 hold phi1 trip SW1
+C7 hold GND 1p
+B1 v GND V={v(hold)>0?v(Vdd):0}
+**** begin user architecture code
+
+
+.param Etrip=0.5 Vref=3 Vdd=3 Vcm=Vdd/2
+.include /foss/designs/DSM_coefficients.inc
+.include /foss/designs/DSM_input.inc
+.include /foss/designs/ngspice/UniversalOpAmp4NGS.lib
+.include /foss/designs/ngspice/quantizer.lib
+
+.MODEL SW1 SW(VT=0.5 VH=0 RON=100 ROFF=100G)
+
+
+.option method=gear reltol=1e-4 sparse
+.tran 10n 4100u 0 2n
+.save v(vin) v(y1) v(y2) v(v) v(phi1) v(phi2)
+
+.control
+destroy all
+run
+
+*Clock-Signale
+plot v(phi1) v(phi2) xlimit 0 3u
+
+*Gesamter Signalverlauf
+plot v(vin) v(y1) v(y2)
+
+*Integrator Ausgaenge im Detail
+plot v(vin) v(y1) v(y2) xlimit 400u 402u
+
+*Bitstream
+plot v(v) xlimit 400u 500u
+
+*Maximale Integrator-Aussteuerungen
+meas tran y1_max MAX v(y1)
+meas tran y1_min MIN v(y1)
+meas tran y2_max MAX v(y2)
+meas tran y2_min MIN v(y2)
+
+*Abtastung fuer Matlab mit 1 MHz
+let lin-tstart = 480n
+let lin-tstop = 4099.48u
+let lin-tstep = 1u
+
+linearize v(vin) v(y1) v(y2) v(v)
+
+*Daten exportieren
+set wr_singlescale
+set wr_vecnames
+set numdgt=16
+
+wrdata /foss/designs/DSM_ngspice.txt v(vin) v(y1) v(y2) v(v)
+
+.endc
+
+
+**** end user architecture code
+**.ends
+.GLOBAL GND
+**** begin user architecture code
+.MODEL SW1 SW( VT=0.9 VH=0.01 RON=0.01 ROFF=10G )
+**** end user architecture code
+.end
