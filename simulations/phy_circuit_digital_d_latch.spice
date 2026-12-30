@@ -93,17 +93,17 @@ meas tran y2_min MIN v(y2)
 
 *Abtastung fuer Matlab mit 1 MHz
 let lin-tstart = 480n
-let lin-tstop = 4099.48u
+let lin-tstop = 16383.48u
 let lin-tstep = 1u
 
-linearize v(vin) v(y1) v(y2) v(v)
+linearize v(vin) v(v)
 
 *Daten exportieren
 set wr_singlescale
 set wr_vecnames
 set numdgt=16
 
-wrdata /foss/designs/DSM_ngspice_phy.txt v(vin) v(y1) v(y2) v(v)
+wrdata /foss/designs/DSM_ngspice_phy.txt v(vin) v(v)
 
 .endc
 

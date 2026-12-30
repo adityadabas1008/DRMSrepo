@@ -192,7 +192,7 @@ xlim([400 500]); ylim([-1.2 1.2]); grid on;
 
 if compareNgspice
 
-    filename = fullfile(exportPath,'DSM_ngspice.txt');
+    filename = fullfile(exportPath,'DSM_ngspice_phy.txt');
     data = readmatrix(filename,'NumHeaderLines',1);
 
     fprintf('\n=== Importkontrolle ===\n');
