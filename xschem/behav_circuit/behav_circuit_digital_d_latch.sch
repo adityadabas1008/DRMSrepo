@@ -195,14 +195,14 @@ value="
 .include /foss/designs/DSM_coefficients.inc
 .include /foss/designs/DSM_input.inc
 .include /foss/designs/ngspice/UniversalOpAmp4NGS.lib
-.include /foss/designs/ngspice/quantizer.lib
+.include /foss/designs/ngspice/quantizer_1v5.lib
 
-.MODEL SW1 SW(VT=0.25 VH=0 RON=100 ROFF=100G)
+.MODEL SW1 SW(VT=0.25 VH=0 RON=100 ROFF=10G)
 
 
 .option method=gear reltol=1e-4 sparse 
-.tran 10n 4100u 0 2n
-.save v(vin) v(y1) v(y2) v(v) v(phi1) v(phi2)
+.tran 10n 16384u 0 2n
+.save v(vin) v(v)
 
 .control
 destroy all
@@ -228,17 +228,17 @@ meas tran y2_min MIN v(y2)
 
 *Abtastung fuer Matlab mit 1 MHz
 let lin-tstart = 480n
-let lin-tstop = 4099.48u
+let lin-tstop = 16383.48u
 let lin-tstep = 1u
 
-linearize v(vin) v(y1) v(y2) v(v)
+linearize v(vin) v(v)
 
 *Daten exportieren
 set wr_singlescale
 set wr_vecnames
 set numdgt=16
 
-wrdata /foss/designs/DSM_ngspice.txt v(vin) v(y1) v(y2) v(v)
+wrdata /foss/designs/DSM_ngspice.txt v(vin) v(v)
 
 .endc
 "}

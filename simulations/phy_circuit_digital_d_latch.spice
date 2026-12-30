@@ -1,0 +1,129 @@
+** sch_path: /foss/designs/xschem/phy_circuit/phy_circuit_digital_d_latch.sch
+**.subckt phy_circuit_digital_d_latch vin
+*.ipin vin
+C1 sum1 y1 27p
+VCLK1 phi1 0 PULSE(0 1.5 10n 1n 1n 480n 1u)
+C2 c2_1 c2_r 4.7p
+VCLK2 phi2 0 PULSE(0 1.5 510n 1n 1n 480n 1u)
+C3 sum2 y2 30p
+A1 [ y2 ] [ net1 ] COMP_MODEL
+A2 [ phi1 ] [ net2 ] CLK_MODEL
+A3 [ net3 ] [ v ] DAC_MODEL
+A4 net1 net2 null null net3 net4 LATCH_MODEL
+* noconn #net4
+Vref Vref GND {Vref}
+Vdd Vdd GND {Vdd}
+Vcm Vcm GND {Vcm}
+Etrip trip GND Vdd GND {Etrip}
+E4 y1 vcm vcm sum1 1e6
+E1 y2 vcm vcm sum2 1e6
+x1 c2_1 phi1 phi1_b Vdd GND vin transmission_gate
+x2 c2_1 phi2 phi2_b Vdd GND v transmission_gate
+x3 c2_r phi1 phi1_b Vdd GND vcm transmission_gate
+x4 sum1 phi2 phi2_b Vdd GND c2_r transmission_gate
+C4 c4_1 c4_r 6p
+x5 c4_1 phi1 phi1_b Vdd GND y1 transmission_gate
+x6 c4_1 phi2 phi2_b Vdd GND vcm transmission_gate
+x7 c4_r phi1 phi1_b Vdd GND vcm transmission_gate
+x8 sum2 phi2 phi2_b Vdd GND c4_r transmission_gate
+C5 c5_1 c5_r 3.7p
+x9 c5_1 phi1 phi1_b Vdd GND vcm transmission_gate
+x10 c5_1 phi2 phi2_b Vdd GND v transmission_gate
+x11 c5_r phi1 phi1_b Vdd GND vcm transmission_gate
+x12 sum2 phi2 phi2_b Vdd GND c5_r transmission_gate
+**** begin user architecture code
+
+
+.param Etrip=0.5 Vref=1.5 Vdd=1.5 Vcm=Vdd/2
+.include /foss/designs/DSM_coefficients.inc
+.include /foss/designs/DSM_input.inc
+.include /foss/designs/ngspice/UniversalOpAmp4NGS.lib
+.include /foss/designs/ngspice/quantizer_1v5.lib
+.lib /foss/pdks/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib mos_tt
+.ic V(y1)=0.75 V(y2)=0.75
++ V(sum1)=0.75 V(sum2)=0.75
++ V(c2_1)=0.75 V(c2_r)=0.75
++ V(c4_1)=0.75 V(c4_r)=0.75
++ V(c5_1)=0.75 V(c5_r)=0.75
+
+.MODEL SW1 SW(VT=0.25 VH=0 RON=100 ROFF=10G)
+
+BPHI1B phi1_b 0 V=V(vdd)-V(phi1)
+BPHI2B phi2_b 0 V=V(vdd)-V(phi2)
+
+.option method=gear reltol=1e-4 sparse
+.tran 10n 16384u 0 2n
+.save v(vin) v(v)
+
+.control
+destroy all
+run
+
+let e_c2 = v(c2_1)-v(c2_r)-(v(vin)-v(vcm))
+
+plot e_c2 xlimit 1.45u 1.51u
+
+meas tran e_before FIND e_c2 AT=1.48u
+meas tran e_after FIND e_c2 AT=1.50u
+
+meas tran c2_max MAX v(c2_1)
+meas tran c2_min MIN v(c2_1)
+
+plot v(vin) v(c2_1) xlimit 1u 3u
+plot v(c2_1)-v(c2_r) v(vin)-v(vcm) xlimit 1u 3u
+
+*Clock-Signale
+plot v(phi1) v(phi1_b) xlimit 0 3u
+plot v(phi2) v(phi2_b) xlimit 0 3u
+
+*Gesamter Signalverlauf
+plot v(vin) v(y1) v(y2)
+
+*Integrator Ausgaenge im Detail
+plot v(vin) v(y1) v(y2) xlimit 400u 402u
+
+*Bitstream
+plot v(v) xlimit 0u 20u
+
+*Maximale Integrator-Aussteuerungen
+meas tran y1_max MAX v(y1)
+meas tran y1_min MIN v(y1)
+meas tran y2_max MAX v(y2)
+meas tran y2_min MIN v(y2)
+
+*Abtastung fuer Matlab mit 1 MHz
+let lin-tstart = 480n
+let lin-tstop = 4099.48u
+let lin-tstep = 1u
+
+linearize v(vin) v(y1) v(y2) v(v)
+
+*Daten exportieren
+set wr_singlescale
+set wr_vecnames
+set numdgt=16
+
+wrdata /foss/designs/DSM_ngspice_phy.txt v(vin) v(y1) v(y2) v(v)
+
+.endc
+
+
+**** end user architecture code
+**.ends
+
+* expanding   symbol:  /foss/designs/xschem/phy_circuit/transmission_gate.sym # of pins=6
+** sym_path: /foss/designs/xschem/phy_circuit/transmission_gate.sym
+** sch_path: /foss/designs/xschem/phy_circuit/transmission_gate.sch
+.subckt transmission_gate B EN EN_B VDD VSS A
+*.iopin A
+*.iopin B
+*.iopin EN
+*.iopin EN_B
+*.iopin VDD
+*.iopin VSS
+XM1 A EN B VSS sg13_lv_nmos w=2u l=0.13u ng=1 m=1 mm_ok=1
+XM2 A EN_B B VDD sg13_lv_pmos w=4u l=0.13u ng=1 m=1 mm_ok=1
+.ends
+
+.GLOBAL GND
+.end

@@ -42,10 +42,9 @@ E1 y2 vcm vcm net6 1e6
 
 .MODEL SW1 SW(VT=0.25 VH=0 RON=100 ROFF=10G)
 
-.ic V(y1)=0.75 V(y2)=0.75
+
 .option method=gear reltol=1e-4 sparse
 .tran 10n 16384u 0 2n
-*.save v(vin) v(y1) v(y2) v(v) v(phi1) v(phi2)
 .save v(vin) v(v)
 
 .control
@@ -53,29 +52,28 @@ destroy all
 run
 
 *Clock-Signale
-*plot v(phi1) v(phi2) xlimit 0 3u
+plot v(phi1) v(phi2) xlimit 0 3u
 
 *Gesamter Signalverlauf
-*plot v(vin) v(y1) v(y2)
+plot v(vin) v(y1) v(y2)
 
 *Integrator Ausgaenge im Detail
-*plot v(vin) v(y1) v(y2) xlimit 400u 402u
+plot v(vin) v(y1) v(y2) xlimit 400u 402u
 
 *Bitstream
 plot v(v) xlimit 400u 500u
 
 *Maximale Integrator-Aussteuerungen
-*meas tran y1_max MAX v(y1)
-*meas tran y1_min MIN v(y1)
-*meas tran y2_max MAX v(y2)
-*meas tran y2_min MIN v(y2)
+meas tran y1_max MAX v(y1)
+meas tran y1_min MIN v(y1)
+meas tran y2_max MAX v(y2)
+meas tran y2_min MIN v(y2)
 
 *Abtastung fuer Matlab mit 1 MHz
 let lin-tstart = 480n
 let lin-tstop = 16383.48u
 let lin-tstep = 1u
 
-*linearize v(vin) v(y1) v(y2) v(v)
 linearize v(vin) v(v)
 
 *Daten exportieren
@@ -83,7 +81,6 @@ set wr_singlescale
 set wr_vecnames
 set numdgt=16
 
-*wrdata /foss/designs/DSM_ngspice.txt v(vin) v(y1) v(y2) v(v)
 wrdata /foss/designs/DSM_ngspice.txt v(vin) v(v)
 
 .endc
@@ -93,6 +90,6 @@ wrdata /foss/designs/DSM_ngspice.txt v(vin) v(v)
 **.ends
 .GLOBAL GND
 **** begin user architecture code
-.MODEL SW1 SW( VT=0.25 VH=0 RON=100 ROFF=100G )
+.MODEL SW1 SW( VT=0.5 VH=0 RON=100 ROFF=100G )
 **** end user architecture code
 .end
