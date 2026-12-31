@@ -12,8 +12,8 @@ max2 = 0;
 
 for n = 1:N
     if tank2 >= 0, dac = 1; else, dac = -1; end   % look at tank 2
-    tank2   = tank2 + 0.5*tank1 - 0.2*dac;        % new level of tank 2
-    tank1   = tank1 + 0.2*u(n)  - 0.2*dac;        % new level of tank 1
+    tank2   = tank2 + 0.1632*tank1 - 0.1226*dac;
+    tank1   = tank1 + 0.2099*u(n)  - 0.2099*dac;
     bits(n) = dac;
     max1 = max(max1, abs(tank1));
     max2 = max(max2, abs(tank2));
@@ -26,3 +26,29 @@ sand  = setdiff(band, stone);            % the band without the sine
 SNR   = 10*log10(sum(S(stone))/sum(S(sand)))
 max1
 max2
+
+blocks = reshape(bits, 64, []);   % cut the bits into groups of 64
+out    = mean(blocks);            % one average per group
+
+figure
+plot(out, '.-')
+
+h1   = ones(1,64)/64;               % simple average over 64 bits
+h3   = conv(h1, conv(h1, h1));      % the same average, three times
+out3 = conv(bits, h3);              % filter the bits
+out3 = out3(1:64:end);              % keep every 64th value
+
+hold on
+plot(out3, '.-')
+xlim([10 30])                       % zoom in on the first top
+
+hb1  = firhalfband(26, 0.25);       % half-band filter 1
+out4 = conv(out3, hb1);             % filter
+out4 = out4(1:2:end);               % keep every 2nd value
+
+hb2  = firhalfband(50, 0.25);       % half-band filter 2
+out5 = conv(out4, hb2);             % filter
+out5 = out5(1:2:end);               % keep every 2nd value
+
+figure
+plot(out5, '.-')
